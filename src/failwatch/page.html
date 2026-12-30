@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>failwatch: is this part really failing more often?</title>
+<style>
+:root{--bg:#15191d;--ink:#eceae4;--soft:#a3a9ad;--line:#343b41;--new:#d9822b;--old:#2f9e8f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",Candara,"Noto Sans",sans-serif}
+main{max-width:860px;margin:0 auto;padding:36px 18px 56px}
+h1{font-size:clamp(27px,5.6vw,40px);line-height:1.15;font-weight:600;margin:0 0 12px;max-width:21ch}
+h2{font-size:21px;font-weight:600;margin:48px 0 6px}
+p{margin:0 0 12px;max-width:66ch}.soft{color:var(--soft)}
+label{display:block}
+select{width:100%;font:inherit;color:var(--ink);background:#20262b;border:1px solid #59636b;border-radius:4px;padding:10px;min-height:44px;margin:4px 0 14px}
+.steps{border:0;padding:0;margin:0 0 14px}
+.steps legend{padding:0;color:var(--soft);margin-bottom:4px}
+.steps label{padding:7px 0;display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.steps input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--new);flex:none}
+:focus-visible{outline:3px solid #7cc4ff;outline-offset:2px}
+.read{display:flex;flex-wrap:wrap;gap:0 16px;align-items:baseline;margin:6px 0 8px}
+.read b{font-size:44px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}
+svg{display:block;width:100%;height:auto}
+svg text{font:13px "Segoe UI",Candara,"Noto Sans",sans-serif;fill:var(--soft)}
+.key{display:flex;flex-wrap:wrap;gap:2px 20px;font-size:14px;color:var(--soft)}
+.key i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px}
+.verdict{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;min-height:5.2em}
+.row{margin:14px 0}.row div{display:flex;justify-content:space-between;gap:12px}
+.bar{height:12px;background:#262d33;border-radius:0 4px 4px 0;margin-top:3px}.bar i{display:block;height:12px;border-radius:0 4px 4px 0;background:#6d787f}
+.us .bar i{background:var(--new)}
+footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px;font-size:14px;color:var(--soft)}
+a{color:#8fcbff}
+</style>
+</head>
+<body><main>
+<h1>Is this part really failing more often?</h1>
+<p>US airlines and repair shops report faults to the FAA. A jump in reports can be a real problem, one aircraft in a long inspection, or one airline that started looking. failwatch tells them apart.</p>
+
+<h2>Three jumps in the reports</h2>
+<p class="soft">Each looks alarming at first. Tick the checks one by one and watch the number.</p>
+<label for="pick">Part</label><select id="pick"></select>
+<fieldset class="steps"><legend>Checks</legend>
+<label><input type="checkbox" id="c1"><span>Count aircraft, not reports, and allow for how many aircraft were reporting</span></label>
+<label><input type="checkbox" id="c2"><span>Take out the operator that adds most to the rise</span></label>
+</fieldset>
+<div class="read" aria-live="polite"><b id="big"></b><span id="unit"></span></div>
+<div id="chart"></div>
+<div class="key"><span><i style="background:var(--old)"></i>three years before</span><span><i style="background:var(--new)"></i>last six months</span><span><i style="background:#59636b"></i>after the alert</span></div>
+<p class="verdict" id="verdict"></p>
+
+<h2>Did the rise go on?</h2>
+<p id="how"></p>
+<div id="bars"></div>
+<p class="soft">Went on means that in the next six months the part turned up on at least 1.5 times as many aircraft as its old share would give. All methods had the same settings. Raw counts got the same number of alerts as failwatch, strongest first.</p>
+
+<h2>Did it come before the FAA acted?</h2>
+<p id="fda"></p>
+<div id="cases"></div>
+
+<footer id="foot"></footer>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id),R=D.results;
+const low=s=>s.charAt(0)+s.slice(1).toLowerCase(),pc=v=>Math.round(v*100)+'%',pc1=v=>(v*100).toFixed(1)+'%',f=v=>v>=10?Math.round(v):v.toFixed(1);
+const NS='http://www.w3.org/2000/svg';function el(p,t,a,s){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(s!==undefined)e.textContent=s;p.append(e);return e}
+D.examples.forEach((e,i)=>$('pick').add(new Option(`${e.family}: ${e.part.toLowerCase()}, ${e.mode}`,i)));
+const month=(s,n)=>{const[y,m]=s.split('-').map(Number),t=y*12+m-1+n;return Math.floor(t/12)+'-'+String(t%12+1).padStart(2,'0')};
+function draw(){
+ const e=D.examples[$('pick').value];if(!$('c1').checked)$('c2').checked=false;$('c2').disabled=!$('c1').checked;
+ const mode=$('c2').checked?2:$('c1').checked?1:0,v=mode==0?e.reports:mode==1?e.aircraft:e.aircraft.map((a,i)=>a-e.top_aircraft[i]),x=[e.raw,e.aircraft_times,e.rest][mode];
+ $('big').textContent=f(x)+' times';$('unit').textContent=['the usual number of reports','the expected number of aircraft','the expected number, without the top operator'][mode];
+ const W=Math.max(320,Math.min(824,$('chart').clientWidth)),H=230,L=38,B=26,T=14,top=Math.max(4,...v),n=v.length,w=(W-L)/n,Y=a=>T+(1-a/top)*(H-T-B);
+ $('chart').replaceChildren();const s=el($('chart'),'svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':(mode?'Aircraft':'Reports')+' per month, '+e.first_month+' to '+month(e.first_month,n-1)});
+ const step=[1,2,5,10,20,50,100,200,500].find(k=>top/k<=5)||1000;for(let t=0;t<=top;t+=step){el(s,'line',{x1:L,x2:W,y1:Y(t),y2:Y(t),stroke:'#2a3137'});el(s,'text',{x:L-8,y:Y(t)+4,'text-anchor':'end'},t)}
+ v.forEach((a,i)=>{const r=el(s,'rect',{x:L+i*w+1,y:Y(a),width:Math.max(1,w-2),height:Math.max(0,Y(0)-Y(a)),rx:Math.min(2,w/4),fill:i<e.split?'#2f9e8f':i<e.split+6?'#d9822b':'#59636b'});el(r,'title',{},month(e.first_month,i)+': '+a+(mode?' aircraft':' reports'))});
+ for(let i=0;i<n;i++){const m=month(e.first_month,i);if(m.endsWith('-01'))el(s,'text',{x:L+i*w,y:H-6},m.slice(0,4))}
+ const end={'too few aircraft':`Only ${e.different_aircraft} aircraft are behind this jump. A long inspection can send in many reports for one aircraft. No alert.`,'one operator':`${e.different_aircraft} aircraft, but nearly all of the rise comes from one operator. Ask that operator what changed before you worry about the part.`,'real rise across operators':`${e.different_aircraft} aircraft at ${e.operators} operators, and the rise is still there without the biggest one. This is worth an engineer's time.`};
+ $('verdict').textContent=mode==2||(mode==1&&e.verdict=='too few aircraft')?end[e.verdict]:mode==0?'Raw reports only. This is what a simple trend alert would see.':'Better, but it could still be one operator. Try the second check.';
+}
+D.examples.forEach(e=>{e.aircraft_times=e.aircraft_ratio});
+$('pick').onchange=()=>{$('c1').checked=$('c2').checked=false;draw()};$('c1').onchange=$('c2').onchange=draw;
+const G=R.went_on,label={'failwatch':'failwatch','one operator only':'Rises from one operator (set aside)','raw report counts':'Raw report counts'};
+$('how').textContent=`We replayed ${R.period[0]} to ${R.period[1]} month by month, using only reports already sent in. The settings were chosen on 2014 to 2017.`;
+for(const k in label){const d=document.createElement('div');d.className='row'+(k=='failwatch'?' us':'');const t=document.createElement('div'),b=document.createElement('div'),i=document.createElement('i');const a=document.createElement('span'),c=document.createElement('span');a.textContent=label[k];c.textContent=`${pc(G[k].share)} of ${G[k].alerts.toLocaleString('en-US')} alerts went on`;t.append(a,c);b.className='bar';b.style.display='block';i.style.width=pc(G[k].share);b.append(i);d.append(t,b);$('bars').append(d)}
+const B=R.before_directive.failwatch;$('fda').textContent=`No better than chance. An airworthiness directive naming the same aircraft, part and kind of fault followed ${pc1(B.share)} of ${B.alerts} alerts within two years. For equally busy parts picked at random it was ${pc1(B.by_chance)}. So an alert is a reason to look, not a forecast of FAA action.`;
+if(R.cases.length){const h=document.createElement('p');h.className='soft';h.textContent=`The ${R.cases.length} alerts that did come first include these. With this many alerts, some matches are luck.`;$('cases').append(h);const u=document.createElement('ul');u.style.paddingLeft='20px';R.cases.slice(0,3).forEach(c=>{const l=document.createElement('li'),a=document.createElement('a');l.style.marginBottom='8px';a.href=c.url;a.textContent='directive '+c.directive;l.append(`${c.family}, ${c.part.toLowerCase()}, ${c.mode}: alert ${c.month}, first published ${c.first_published} (`,a,')');u.append(l)});$('cases').append(u)}
+$('foot').textContent=`Data: FAA Service Difficulty Reports and Federal Register airworthiness directives. ${R.reports_used.toLocaleString('en-US')} reports used. Fixed statistics, no language model. Reports are not a count of all faults, and this is not maintenance or safety advice.`;
+draw();let ww=innerWidth;addEventListener('resize',()=>{if(ww!=innerWidth){ww=innerWidth;draw()}});
+</script></body></html>
